@@ -15,6 +15,14 @@ export const MATERIAL_FIT_OPTIONS = [
   { value: 'blended', label: '혼방' },
 ]
 
+// 사이클 2 — 파트너 유형 분류 데이터 (점수 가산 룰은 사이클 3 거래 이력 합류 후).
+export const PARTNER_TYPE_OPTIONS = [
+  { value: 'general', label: '일반' },
+  { value: 'local_small', label: '지역 소규모' },
+  { value: 'social_enterprise', label: '사회적기업' },
+]
+const PARTNER_TYPE_SET = new Set(PARTNER_TYPE_OPTIONS.map((o) => o.value))
+
 export const INDUSTRY_GROUP_OPTIONS = [
   '재생원사',
   '홈텍스타일',
@@ -60,6 +68,7 @@ function fromApi(v) {
     primaryMaterialFit: v.primaryMaterialFit,
     managerName: v.managerName,
     phone: v.phone,
+    partnerType: v.partnerType ?? 'general',
     createdAt: v.createdAt,
     updatedAt: v.updatedAt,
   }
@@ -67,7 +76,6 @@ function fromApi(v) {
 
 function createEmptyBuyerForm() {
   return {
-    code: '',
     companyName: '',
     industryGroup: '',
     productTypes: [],
@@ -76,6 +84,7 @@ function createEmptyBuyerForm() {
     primaryMaterialFit: '',
     managerName: '',
     phone: '',
+    partnerType: 'general',
   }
 }
 
@@ -105,9 +114,13 @@ function materialFitLabel(value) {
   return MATERIAL_FIT_OPTIONS.find((option) => option.value === value)?.label ?? '-'
 }
 
+function partnerTypeLabel(value) {
+  return PARTNER_TYPE_OPTIONS.find((option) => option.value === value)?.label ?? '-'
+}
+
 function normalizeBuyerPayload(payload) {
+  const partnerTypeRaw = String(payload.partnerType ?? 'general').trim()
   return {
-    code: String(payload.code ?? '').trim(),
     companyName: String(payload.companyName ?? '').trim(),
     industryGroup: String(payload.industryGroup ?? '').trim(),
     productTypes: normalizeProductTypes(payload.productTypes),
@@ -116,26 +129,21 @@ function normalizeBuyerPayload(payload) {
     primaryMaterialFit: String(payload.primaryMaterialFit ?? '').trim(),
     managerName: String(payload.managerName ?? '').trim(),
     phone: String(payload.phone ?? '').trim(),
+    partnerType: partnerTypeRaw || 'general',
   }
 }
 
-// FE 1차 검증 — BE 가 4001(REQUEST_ERROR) / 4401(DUPLICATE_CIRCULAR_BUYER_CODE) 로도 막지만 즉시 피드백 용도.
-function validateBuyerPayload(payload, existingBuyers, currentBuyerId = '') {
+// FE 1차 검증 — BE 가 4001(REQUEST_ERROR) 로도 막지만 즉시 피드백 용도. 거래처 코드는 BE 자동 부여라 검증 X.
+function validateBuyerPayload(payload) {
   const errors = {}
 
   if (!payload.companyName) errors.companyName = '업체명을 입력해주세요.'
-  if (!payload.code) errors.code = '거래처 코드를 입력해주세요.'
   if (!payload.industryGroup) errors.industryGroup = '산업군을 선택해주세요.'
   if (!payload.primaryMaterialFit) errors.primaryMaterialFit = '대표 소재 적합도를 선택해주세요.'
   if (!payload.managerName) errors.managerName = '담당자명을 입력해주세요.'
   if (!payload.phone) errors.phone = '연락처를 입력해주세요.'
-
-  const duplicateCode = existingBuyers.find(
-    (buyer) =>
-      buyer.code.toLowerCase() === payload.code.toLowerCase() && buyer.id !== currentBuyerId,
-  )
-  if (duplicateCode) {
-    errors.code = '이미 등록된 거래처 코드입니다.'
+  if (!PARTNER_TYPE_SET.has(payload.partnerType)) {
+    errors.partnerType = '파트너 유형을 선택해주세요.'
   }
 
   return errors
@@ -195,7 +203,7 @@ export const useCircularStockBuyerStore = defineStore('circularStockBuyers', () 
 
   async function createBuyer(payload) {
     const normalizedPayload = normalizeBuyerPayload(payload)
-    const errors = validateBuyerPayload(normalizedPayload, buyers.value)
+    const errors = validateBuyerPayload(normalizedPayload)
     if (Object.keys(errors).length > 0) {
       return { success: false, errors, message: '필수 입력값을 확인해주세요.' }
     }
@@ -217,15 +225,13 @@ export const useCircularStockBuyerStore = defineStore('circularStockBuyers', () 
     }
 
     const normalizedPayload = normalizeBuyerPayload(payload)
-    const errors = validateBuyerPayload(normalizedPayload, buyers.value, id)
+    const errors = validateBuyerPayload(normalizedPayload)
     if (Object.keys(errors).length > 0) {
       return { success: false, errors, message: '필수 입력값을 확인해주세요.' }
     }
 
     try {
-      // BE PATCH — code 는 path 에 있으니 body 에서 제외 (변경 불가).
-      const { code: _omit, ...updateBody } = normalizedPayload
-      const updated = await circularBuyerApi.update(currentBuyer.code, updateBody)
+      const updated = await circularBuyerApi.update(currentBuyer.code, normalizedPayload)
       const buyer = fromApi(updated)
       buyers.value = buyers.value.map((b) => (b.id === id ? buyer : b))
       return { success: true, buyer }
@@ -260,8 +266,10 @@ export const useCircularStockBuyerStore = defineStore('circularStockBuyers', () 
     error,
     MATERIAL_FIT_OPTIONS,
     INDUSTRY_GROUP_OPTIONS,
+    PARTNER_TYPE_OPTIONS,
     createEmptyBuyerForm,
     materialFitLabel,
+    partnerTypeLabel,
     getBuyerById,
     filteredBuyers,
     fetchAll,
