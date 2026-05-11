@@ -32,6 +32,16 @@ let toastTimer = null
 
 const categoryOptions = computed(() => ['전체', ...new Set(skuRows.value.map(sku => sku.category).filter(Boolean))])
 const warehouseGroupOptions = ['전체', '수도권', '충청권', '영남권']
+const COLOR_LABEL_BY_CODE = {
+  BLK: '검정',
+  BLACK: '검정',
+  WHT: '흰색',
+  WHITE: '흰색',
+  NVY: '네이비',
+  NAVY: '네이비',
+  GRY: '그레이',
+  GRAY: '그레이',
+}
 
 const inferWarehouseGroups = () => ['수도권', '충청권', '영남권']
 
@@ -106,6 +116,12 @@ const resetFilters = () => {
   searchTerm.value = ''
   selectedCategory.value = '전체'
   selectedWarehouseGroup.value = '전체'
+}
+
+const getColorLabel = (code) => {
+  const normalized = String(code ?? '').trim().toUpperCase()
+  if (!normalized) return '-'
+  return COLOR_LABEL_BY_CODE[normalized] ?? code
 }
 
 const openCartDrawer = () => {
@@ -270,7 +286,7 @@ const executeCartTransfers = async () => {
                 <td class="px-3 py-3 font-mono font-bold text-gray-700">{{ row.skuCode }}</td>
                 <td class="px-3 py-3 font-mono font-bold text-gray-500">{{ row.itemCode }}</td>
                 <td class="px-3 py-3 font-black text-gray-900">{{ row.itemName }}</td>
-                <td class="px-3 py-3 font-bold text-gray-600">{{ row.color }}</td>
+                <td class="px-3 py-3 font-bold text-gray-600">{{ getColorLabel(row.color) }}</td>
                 <td class="px-3 py-3 font-bold text-gray-600">{{ row.size }}</td>
                 <td class="px-3 py-3 font-bold text-gray-600">{{ row.category }}</td>
                 <td class="px-3 py-3 text-right font-black text-gray-900">{{ row.totalOnHand.toLocaleString() }}</td>
